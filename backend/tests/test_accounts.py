@@ -174,3 +174,12 @@ def test_docx_resume_extracts_text(client):
     })
     assert response.status_code == 200
     assert response.json()["text"] == "Python developer"
+
+
+def test_registration_can_be_locked_behind_an_invite_code(client, monkeypatch):
+    monkeypatch.setenv("JOBPILOT_REGISTRATION_CODE", "let-me-in")
+    credentials = {"username": "alice", "password": "test-password-123"}
+    assert client.post("/api/auth/register", json=credentials).status_code == 403
+    assert client.post("/api/auth/register", json={**credentials, "invite_code": "wrong"}).status_code == 403
+    assert client.post("/api/auth/register", json={**credentials, "invite_code": "let-me-in"}).status_code == 201
+    assert client.post("/api/auth/login", json=credentials).status_code == 200

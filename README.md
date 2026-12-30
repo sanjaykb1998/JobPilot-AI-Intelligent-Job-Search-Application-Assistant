@@ -426,6 +426,57 @@ using it, finish PostgreSQL integration testing, initialize the database,
 validate real Redis connectivity with `jobpilot.redis_check`, and review
 Render's current free-tier limits.
 
+### Deploy to Azure Container Apps
+
+Every push to `main` runs the tests and then builds the container image with
+GitHub Actions (`.github/workflows/container.yml`), publishing it as
+`ghcr.io/sanjaykb1998/jobpilot:latest`. The image includes the embedding
+model. It contains no secrets; `.env` files are excluded from the build.
+
+One-time GitHub step: open the `jobpilot` package under the repository owner's
+**Packages**, choose **Package settings** and change its visibility to
+**Public**, so Azure can pull it without credentials.
+
+In the Azure portal, create a resource group and a **Container Apps
+environment**, then two Container Apps that both use the image above
+(image source: other registry, `ghcr.io`, public).
+
+**Backend app** (ingress enabled, accept traffic from anywhere, target port
+`8000`, 0.5 vCPU and 1 Gi memory, scale minimum 0 and maximum 1):
+
+| Name | Value |
+|---|---|
+| `SERVICE` | `backend` |
+| `PORT` | `8000` |
+| `DATABASE_URL` | PostgreSQL URL (secret) |
+| `JOBPILOT_JWT_SECRET` | A new random string of at least 32 characters (secret) |
+| `JOBPILOT_REGISTRATION_CODE` | An invite code of your choice (secret) |
+| `GROQ_API_KEY` | Groq key (secret) |
+| `RUN_DB_INIT` | `true` for the first start against an empty database, then `false` |
+| `JOBPILOT_SEMANTIC_MATCHING` | `true` to enable resume ranking |
+| `REDIS_ENDPOINT`, `REDIS_USER`, `REDIS_PASSWORD` | Optional cache (secret password) |
+| `DOCUMENT_INTELLIGENCE_ENDPOINT`, `DOCUMENT_INTELLIGENCE_API_KEY` | Optional Azure PDF reading |
+
+**UI app** (ingress enabled, accept traffic from anywhere, target port `8501`,
+0.5 vCPU and 1 Gi memory, scale minimum 0 and maximum 1):
+
+| Name | Value |
+|---|---|
+| `SERVICE` | `streamlit` |
+| `PORT` | `8501` |
+| `JOBPILOT_API_URL` | The backend app's `https://...` application URL |
+
+Open the UI app's URL. To pick up a new image after a push, create a new
+revision of each app.
+
+Keep the backend at one replica: workflow and chat locks are held in process
+memory. With a minimum of 0 replicas the first request after idle is slow. The
+ChromaDB index lives in the container and is rebuilt after a restart. Set
+`JOBPILOT_REGISTRATION_CODE`, or anyone who finds the site can create an
+account and use your API quotas; login attempts are not rate limited. Leave the
+Adzuna keys out of a public deployment unless you hold a licence that allows
+listings behind a login.
+
 ### Prepare and review a draft
 
 Set `$env:GROQ_API_KEY` in the backend terminal, then start the backend.

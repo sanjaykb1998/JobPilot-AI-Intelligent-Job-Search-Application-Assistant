@@ -1,3 +1,5 @@
+import hmac
+import os
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -18,6 +20,7 @@ AuthenticatedUser = Annotated[User, Depends(current_user)]
 class Credentials(BaseModel):
     username: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
     password: str = Field(min_length=12, max_length=256)
+    invite_code: str = Field(default="", max_length=200)
 
 
 class LoginRequest(BaseModel):
@@ -51,6 +54,10 @@ class BoardResponse(BaseModel):
 
 @router.post("/auth/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(body: Credentials, session: DbSession) -> User:
+    # A public deployment sets JOBPILOT_REGISTRATION_CODE so strangers cannot create accounts.
+    required = os.environ.get("JOBPILOT_REGISTRATION_CODE", "").strip()
+    if required and not hmac.compare_digest(body.invite_code.strip().encode(), required.encode()):
+        raise HTTPException(status_code=403, detail="A valid invite code is required to create an account")
     user = User(username=body.username.lower(), password_hash=hash_password(body.password))
     session.add(user)
     try:

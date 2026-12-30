@@ -117,10 +117,14 @@ with st.sidebar:
             username = st.text_input("Username")
             password = st.text_input("Password", type="password")
             mode = st.radio("Action", ["Sign in", "Create account"], horizontal=True)
+            invite_code = st.text_input(
+                "Invite code", type="password",
+                help="Only needed to create an account on a site that requires one.",
+            )
             if st.form_submit_button(mode):
                 if mode == "Create account":
                     created = run_action(client().request, "POST", "/api/auth/register", json={
-                        "username": username, "password": password,
+                        "username": username, "password": password, "invite_code": invite_code,
                     })
                     if created is not None:
                         st.success("Account created. Sign in to continue.")

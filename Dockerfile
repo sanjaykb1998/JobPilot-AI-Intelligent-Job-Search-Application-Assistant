@@ -26,6 +26,9 @@ RUN python -m pip install --no-cache-dir --upgrade pip \
 
 USER jobpilot
 
+# Bake the embedding model into the image so resume ranking works without a download at run time.
+RUN python -m jobpilot.init_semantic
+
 EXPOSE 8000 8501
 
 ENTRYPOINT ["/usr/local/bin/jobpilot-entrypoint"]
