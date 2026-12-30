@@ -428,22 +428,65 @@ Render's current free-tier limits.
 
 ### Deploy to Azure Container Apps
 
-Every push to `main` runs the tests and then builds the container image with
-GitHub Actions (`.github/workflows/container.yml`), publishing it as
-`ghcr.io/sanjaykb1998/jobpilot:latest`. The image includes the embedding
-model. It contains no secrets; `.env` files are excluded from the build.
+The deployment has three parts: GitHub builds one container image, Azure runs
+that image twice (once as the API, once as the UI), and both use the hosted
+PostgreSQL database.
+
+```text
+git push to main
+   -> GitHub Actions: run tests, build image
+   -> ghcr.io/sanjaykb1998/jobpilot:latest
+        |-- Container App "backend"  SERVICE=backend    port 8000
+        `-- Container App "UI"       SERVICE=streamlit  port 8501
+                                     JOBPILOT_API_URL -> backend URL
+```
+
+#### How one image runs either the backend or the UI
+
+Both Container Apps use the same image. The `SERVICE` environment variable
+decides what each one starts:
+
+1. `Dockerfile` ends with `ENTRYPOINT ["/usr/local/bin/jobpilot-entrypoint"]`,
+   so every container starts by running `docker-entrypoint.sh`.
+2. `docker-entrypoint.sh` reads `SERVICE` (default `backend`) and `PORT`
+   (default `8000`), then starts one of two programs:
+
+   | `SERVICE` | Command the script runs |
+   |---|---|
+   | `backend` | `python -m uvicorn jobpilot.main:app --host 0.0.0.0 --port $PORT --workers 1` |
+   | `streamlit` | `python -m streamlit run streamlit_app.py --server.address 0.0.0.0 --server.port $PORT` |
+
+   Any other value stops the container with an error.
+3. If `RUN_DB_INIT=true`, the script first runs `python -m jobpilot.init_db` to
+   create missing tables.
+
+So the only difference between the two Container Apps is their environment
+variables and the port their ingress points at. The UI finds the API through
+`JOBPILOT_API_URL`, which `streamlit_app.py` reads at start-up.
+
+#### Step 1: build the image (automatic)
+
+Every push to `main` runs `.github/workflows/container.yml`. It runs the tests
+and, only if they pass, builds the image and publishes it as
+`ghcr.io/sanjaykb1998/jobpilot:latest` (and a tag with the commit id). The
+image includes the embedding model and contains no secrets; `.env` files are
+excluded from the build by `.dockerignore`.
 
 The package is public because the repository is public, so Azure can pull it
 without credentials. If a pull is ever refused, open the `jobpilot` package
 under the repository owner's **Packages** and check that its visibility is
 **Public**.
 
-In the Azure portal, create a resource group and a **Container Apps
-environment**, then two Container Apps that both use the image above
-(image source: other registry, `ghcr.io`, public).
+#### Step 2: create the backend Container App
 
-**Backend app** (ingress enabled, accept traffic from anywhere, target port
-`8000`, 0.5 vCPU and 1 Gi memory, scale minimum 0 and maximum 1):
+In the Azure portal, create a resource group, then a Container App (this also
+creates the Container Apps environment):
+
+- Image source: Docker Hub or other registries, public, registry `ghcr.io`,
+  image and tag `sanjaykb1998/jobpilot:latest`.
+- Size: 0.5 vCPU and 1 Gi memory. Scale: minimum 0, maximum 1.
+- Ingress: enabled, accept traffic from anywhere, target port `8000`.
+- Environment variables:
 
 | Name | Value |
 |---|---|
@@ -458,25 +501,49 @@ environment**, then two Container Apps that both use the image above
 | `REDIS_ENDPOINT`, `REDIS_USER`, `REDIS_PASSWORD` | Optional cache (secret password) |
 | `DOCUMENT_INTELLIGENCE_ENDPOINT`, `DOCUMENT_INTELLIGENCE_API_KEY` | Optional Azure PDF reading |
 
-**UI app** (ingress enabled, accept traffic from anywhere, target port `8501`,
-0.5 vCPU and 1 Gi memory, scale minimum 0 and maximum 1):
+Check it: open `<backend application URL>/health`, which should return
+`{"status":"ok"}`. The interactive API documentation is at `/docs`.
+
+#### Step 3: create the UI Container App
+
+Create a second Container App in the same environment with the same image and
+size. Ingress: enabled, accept traffic from anywhere, target port `8501`.
 
 | Name | Value |
 |---|---|
 | `SERVICE` | `streamlit` |
 | `PORT` | `8501` |
-| `JOBPILOT_API_URL` | The backend app's `https://...` application URL |
+| `JOBPILOT_API_URL` | The backend app's `https://...` application URL, without a trailing path |
 
-Open the UI app's URL. To pick up a new image after a push, create a new
-revision of each app.
+Open the UI app's application URL and sign in. Accounts and data are the ones
+in the PostgreSQL database the backend points at.
+
+#### Step 4: update after a code change
+
+Push to `main` and wait for the GitHub Actions run to finish. Then, for each
+Container App, create a new revision so it pulls the new `latest` image.
+
+#### Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| UI shows "The JobPilot backend could not be reached" | `JOBPILOT_API_URL` is wrong, or the backend ingress is disabled or on the wrong port |
+| Both apps show the API, or both show the UI | `SERVICE` is missing or the same on both apps |
+| Page never loads | Ingress target port does not match `PORT` (8000 for backend, 8501 for UI) |
+| "Authentication is not configured" | `JOBPILOT_JWT_SECRET` is missing or shorter than 32 characters |
+| "Database is not configured" | `DATABASE_URL` is missing on the backend |
+| First request is very slow | The app was scaled to zero and is starting |
+
+The Container App's **Log stream** shows the start-up output and any error.
+
+#### Limits of this deployment
 
 Keep the backend at one replica: workflow and chat locks are held in process
-memory. With a minimum of 0 replicas the first request after idle is slow. The
-ChromaDB index lives in the container and is rebuilt after a restart. Set
-`JOBPILOT_REGISTRATION_CODE`, or anyone who finds the site can create an
-account and use your API quotas; login attempts are not rate limited. Leave the
-Adzuna keys out of a public deployment unless you hold a licence that allows
-listings behind a login.
+memory. The ChromaDB index lives in the container and is rebuilt after a
+restart. Set `JOBPILOT_REGISTRATION_CODE`, or anyone who finds the site can
+create an account and use your API quotas; login attempts are not rate limited.
+Leave the Adzuna keys out of a public deployment unless you hold a licence that
+allows listings behind a login.
 
 ### Prepare and review a draft
 
