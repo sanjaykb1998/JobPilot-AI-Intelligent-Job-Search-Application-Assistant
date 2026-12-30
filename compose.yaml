@@ -1,0 +1,55 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: ["app"]
+    env_file:
+      - backend/jobpilot/.env
+    environment:
+      SERVICE: backend
+      PORT: "8000"
+      REDIS_URL: redis://redis:6379/0
+      RUN_DB_INIT: "false"
+      JOBPILOT_CHROMA_PATH: /data/chroma
+    volumes:
+      - chroma-data:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  streamlit:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: ["app"]
+    environment:
+      SERVICE: streamlit
+      PORT: "8501"
+      JOBPILOT_API_URL: http://backend:8000
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  chroma-data:

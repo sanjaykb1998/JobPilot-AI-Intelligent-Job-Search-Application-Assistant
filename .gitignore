@@ -61,6 +61,8 @@ cover/
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
+*.db
+*.db-*
 
 # Flask stuff:
 instance/
@@ -151,8 +153,10 @@ activemq-data/
 
 # Environments
 .env
+.env.postgres
 .envrc
 .venv
+.chroma/
 env/
 venv/
 ENV/

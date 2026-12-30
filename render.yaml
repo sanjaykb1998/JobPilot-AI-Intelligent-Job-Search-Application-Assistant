@@ -1,0 +1,61 @@
+services:
+  - type: keyvalue
+    name: jobpilot-cache
+    region: ohio
+    plan: free
+    maxmemoryPolicy: allkeys-lru
+    persistenceMode: "off"
+    ipAllowList: []
+
+  - type: web
+    name: jobpilot-api
+    runtime: docker
+    region: ohio
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    numInstances: 1
+    envVars:
+      - key: SERVICE
+        value: backend
+      - key: PORT
+        value: "8000"
+      - key: DATABASE_URL
+        sync: false
+      - key: JOBPILOT_JWT_SECRET
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: DOCUMENT_INTELLIGENCE_ENDPOINT
+        sync: false
+      - key: DOCUMENT_INTELLIGENCE_API_KEY
+        sync: false
+      - key: ADZUNA_APP_ID
+        sync: false
+      - key: ADZUNA_APP_KEY
+        sync: false
+      - key: JOBPILOT_SEMANTIC_MATCHING
+        value: "false"
+      - key: RUN_DB_INIT
+        value: "false"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: jobpilot-cache
+          property: connectionString
+
+  - type: web
+    name: jobpilot-ui
+    runtime: docker
+    region: ohio
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /_stcore/health
+    numInstances: 1
+    envVars:
+      - key: SERVICE
+        value: streamlit
+      - key: PORT
+        value: "8501"
+      - key: JOBPILOT_API_URL
+        sync: false
