@@ -149,6 +149,28 @@ to call them. The tools cannot change data.
 
 LangGraph checkpoints are workflow state, not the same thing as chat threads.
 
+## Embeddings and vector search
+
+Used only for the optional resume ranking, in `semantic.py`.
+
+| Item | Value |
+|---|---|
+| Embedding model | `all-MiniLM-L6-v2`, the ONNX version bundled with ChromaDB (about 83 MB) |
+| Where it runs | Locally on the backend CPU; no text is sent to an embedding service |
+| Vector size | 384 numbers (dimensions) per text, 32-bit floats, normalized to length 1 |
+| Model input limit | 256 tokens per text; anything longer is cut off by the model |
+| Job text embedded | One vector per job: the title plus the first 1,200 characters of the description |
+| Resume chunking | Fixed 1,000-character chunks with no overlap, at most 10 (the first 10,000 characters), one vector per chunk |
+| Distance measure | Cosine distance, in a ChromaDB collection named `jobpilot-jobs` with an HNSW index |
+| Scoring | Each job's score is its smallest distance to any resume chunk; jobs are sorted by that score |
+| Stored | Job vectors, job text and a SHA-256 fingerprint, keyed `provider:company:job id` |
+| Not stored | Resume chunks and their vectors, which are created for each search and discarded |
+
+A job is embedded again only when its key is new or its fingerprint changed.
+The search is restricted to the jobs in the current result, at most 100 per
+board. Fixed-size chunks can split a sentence or a skills list; chunking by
+resume section would be a better strategy and is not implemented.
+
 ## What is stored where
 
 | Data | Where | Notes |
