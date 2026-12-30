@@ -433,9 +433,10 @@ GitHub Actions (`.github/workflows/container.yml`), publishing it as
 `ghcr.io/sanjaykb1998/jobpilot:latest`. The image includes the embedding
 model. It contains no secrets; `.env` files are excluded from the build.
 
-One-time GitHub step: open the `jobpilot` package under the repository owner's
-**Packages**, choose **Package settings** and change its visibility to
-**Public**, so Azure can pull it without credentials.
+The package is public because the repository is public, so Azure can pull it
+without credentials. If a pull is ever refused, open the `jobpilot` package
+under the repository owner's **Packages** and check that its visibility is
+**Public**.
 
 In the Azure portal, create a resource group and a **Container Apps
 environment**, then two Container Apps that both use the image above
