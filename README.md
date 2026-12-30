@@ -428,6 +428,16 @@ Render's current free-tier limits.
 
 ### Deploy to Azure Container Apps
 
+Live deployment (Azure region South India):
+
+- UI: <https://jobpilot-ui.thankfulisland-f7cea5fe.southindia.azurecontainerapps.io>
+- API: <https://jobpilot-api.thankfulisland-f7cea5fe.southindia.azurecontainerapps.io>
+  (health at `/health`, interactive documentation at `/docs`)
+
+Creating an account there needs an invite code. Both apps scale to zero when
+idle, so the first request can take around 40 seconds. The deployment runs on
+a time-limited Azure trial and may be removed.
+
 The deployment has three parts: GitHub builds one container image, Azure runs
 that image twice (once as the API, once as the UI), and both use the hosted
 PostgreSQL database.
